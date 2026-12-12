@@ -3,13 +3,19 @@ import './exchange.css'
 import '@fontsource-variable/fraunces'
 import '@fontsource-variable/nunito-sans'
 import { Toaster } from '@/components/ui/sonner'
+import type { Metadata } from 'next'
+import { siteUrl } from '@/lib/site'
 
 export const viewport = { themeColor: '#deefef' }
 
-export const metadata = {
-  title: 'Secret Santa Generator - Create Perfect Gift Exchanges',
-  description: 'Generate Secret Santa pairs with exclusions, forced pairings, and automatic email delivery.',
-  keywords: 'secret santa, gift exchange, random pairs, christmas, holiday',
+const title = 'Free Secret Santa Generator with Exclusions | MySantaPairs'
+const description = 'Draw Secret Santa names online for free. Exclude couples, set specific matches and email everyone their recipient. No signup required.'
+
+export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
+  title,
+  description,
+  alternates: { canonical: '/' },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
@@ -21,11 +27,14 @@ export const metadata = {
   },
   manifest: '/site.webmanifest',
   openGraph: {
-    title: 'Secret Santa Generator',
-    description: 'Generate perfect Secret Santa pairs with advanced options',
-    images: ['/yeti-santa.png'],
+    title,
+    description,
+    url: '/',
+    siteName: 'MySantaPairs',
+    images: [{ url: '/yeti-santa.png', width: 180, height: 180, alt: 'MySantaPairs yeti in a Santa hat' }],
     type: 'website',
   },
+  twitter: { card: 'summary', title, description, images: ['/yeti-santa.png'] },
 }
 
 export default function RootLayout({
