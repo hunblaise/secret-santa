@@ -83,8 +83,8 @@ describe('ResultsDisplay Enhanced Features', () => {
   it('should render success header with enhanced styling', () => {
     render(<ResultsDisplay results={successResults} onReset={mockOnReset} />)
 
-    expect(screen.getByText('✨ Secret Santa Pairs Generated! ✨')).toBeInTheDocument()
-    expect(screen.getByText('Successfully created 3 magical assignments')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '3 pairs generated' })).toBeVisible()
+    expect(screen.getByText('Secret Santa Assignments')).not.toBeVisible()
     expect(screen.getByText(/Generated at/)).toBeInTheDocument()
   })
 
@@ -213,6 +213,8 @@ describe('ResultsDisplay Enhanced Features', () => {
 
     const resetButton = screen.getByRole('button', { name: /Generate New Pairs/ })
     await user.click(resetButton)
+    expect(mockOnReset).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: /Clear and start over/ }))
 
     expect(mockOnReset).toHaveBeenCalled()
   })
@@ -220,7 +222,10 @@ describe('ResultsDisplay Enhanced Features', () => {
   it('should show pairs with enhanced styling and numbering', () => {
     const { container } = render(<ResultsDisplay results={successResults} onReset={mockOnReset} />)
 
-    expect(screen.getByText('Secret Santa Assignments')).toBeInTheDocument()
+    const reveal = screen.getByRole('button', { name: 'Reveal all pairs' })
+    fireEvent.click(reveal)
+    expect(screen.getByText('Secret Santa Assignments')).toBeVisible()
+    expect(reveal).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText('#1')).toBeInTheDocument()
     expect(screen.getByText('#2')).toBeInTheDocument()
     expect(screen.getByText('#3')).toBeInTheDocument()
@@ -247,6 +252,7 @@ describe('ResultsDisplay Enhanced Features', () => {
 
     render(<ResultsDisplay results={disabledEmailResults} onReset={mockOnReset} />)
 
+    expect(screen.getByText('Secret Santa Assignments')).toBeVisible()
     expect(screen.queryByText('Email Status:')).not.toBeInTheDocument()
     expect(screen.queryByText('Email Delivery Status')).not.toBeInTheDocument()
   })

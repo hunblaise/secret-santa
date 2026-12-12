@@ -5,7 +5,7 @@ import { useFieldArray, UseFormReturn, useForm } from 'react-hook-form'
 import { Plus, Trash2, Users, Heart, Ban, AlertTriangle } from 'lucide-react'
 
 import { FormData } from '@/lib/types'
-import { parseEmails } from '@/lib/utils'
+import { checkParticipants } from '@/lib/exchange-validation'
 import { useToast } from '@/hooks/use-toast'
 
 import { Button } from '@/components/ui/button'
@@ -19,6 +19,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 interface AdvancedOptionsProps {
   form: UseFormReturn<FormData> | null
   emailsText: string
+  tab?: string
+  onTabChange?: (tab: string) => void
 }
 
 // Secure ID generation utility
@@ -30,13 +32,13 @@ function generateSecureId(): string {
   return `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
 }
 
-export function AdvancedOptions({ form, emailsText }: AdvancedOptionsProps) {
+export function AdvancedOptions({ form, emailsText, tab, onTabChange }: AdvancedOptionsProps) {
   const { toast } = useToast()
 
   // Memoize email parsing for performance
   const emails = useMemo(() => {
     if (!emailsText?.trim()) return []
-    return parseEmails(emailsText)
+    return [...checkParticipants(emailsText).emails]
   }, [emailsText])
 
   // Provide a stable fallback form when no form instance is supplied
@@ -206,7 +208,7 @@ export function AdvancedOptions({ form, emailsText }: AdvancedOptionsProps) {
   }
 
   return (
-    <Tabs defaultValue="exclusions" className="w-full">
+    <Tabs value={tab} onValueChange={onTabChange} defaultValue="exclusions" className="w-full">
       <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-0 h-auto sm:h-9 p-1">
         <TabsTrigger value="exclusions" className="flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm px-2 py-2 sm:py-1">
           <Ban className="h-3.5 w-3.5 sm:h-4 sm:w-4 flex-shrink-0" />
@@ -494,7 +496,7 @@ export function AdvancedOptions({ form, emailsText }: AdvancedOptionsProps) {
                     <FormItem className="flex-1 min-w-0">
                       <FormLabel className="text-sm">Display Name</FormLabel>
                       <FormControl>
-                        <Input placeholder="John Smith" {...field} className="w-full" />
+                        <Input autoComplete="off" placeholder="John Smith" {...field} className="w-full" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>

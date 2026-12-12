@@ -1,15 +1,10 @@
 'use client'
 
 import React, { useEffect, useState } from 'react'
-import { CheckCircle, XCircle, AlertCircle, Gift, RotateCcw, Download, Copy, ArrowRight, Sparkles } from 'lucide-react'
+import { CheckCircle, AlertCircle, RotateCcw, Download, Copy, ArrowRight, Eye, EyeOff } from 'lucide-react'
 
 import { SecretSantaResponse } from '@/lib/types'
 import { useToast } from '@/hooks/use-toast'
-
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 
 // Confetti component for celebration
 function Confetti({ delay = 0 }: { delay?: number }) {
@@ -35,40 +30,20 @@ interface ResultsDisplayProps {
 
 export function ResultsDisplay({ results, onReset, celebrationDuration = 4000 }: ResultsDisplayProps) {
   const { toast } = useToast()
+  const manual = results.emailStatus === 'DISABLED'
+  const hasPairs = results.pairs.length > 0
   const [showCelebration, setShowCelebration] = useState(
-    () => results.pairs.length > 0 && results.errors.length === 0
+    () => hasPairs && results.errors.length === 0 && (manual || results.emailStatus === 'SUCCESS')
   )
 
-  // Trigger celebration animation on mount if successful
+  const [visible, setVisible] = useState(manual)
+  const [confirmReset, setConfirmReset] = useState(false)
+
   useEffect(() => {
-    const isSuccess = results.pairs.length > 0 && results.errors.length === 0
-    if (isSuccess) {
-      const start = setTimeout(() => setShowCelebration(true), 0)
-      const timeout = setTimeout(() => setShowCelebration(false), celebrationDuration)
-      return () => {
-        clearTimeout(start)
-        clearTimeout(timeout)
-      }
-    }
-  }, [results, celebrationDuration])
-
-  const getStatusVariant = (status: string) => {
-    switch (status) {
-      case 'SUCCESS': return 'default'
-      case 'FAILED': return 'destructive'
-      case 'PARTIAL': return 'secondary'
-      default: return 'outline'
-    }
-  }
-
-  const getStatusIcon = () => {
-    const hasErrors = results.errors.length > 0
-    const success = results.pairs.length > 0 && !hasErrors
-    
-    if (success) return <CheckCircle className="h-8 w-8 text-secondary animate-pulse-success" />
-    if (hasErrors) return <XCircle className="h-8 w-8 text-destructive" />
-    return <AlertCircle className="h-8 w-8 text-amber-500" />
-  }
+    if (!showCelebration) return
+    const timeout = setTimeout(() => setShowCelebration(false), celebrationDuration)
+    return () => clearTimeout(timeout)
+  }, [showCelebration, celebrationDuration])
 
   const handleCopyPairs = async () => {
     const pairsText = results.pairs
@@ -103,167 +78,79 @@ export function ResultsDisplay({ results, onReset, celebrationDuration = 4000 }:
   }
 
   return (
-    <div className="relative">
-      {/* Celebration Confetti */}
+    <section className="letter results">
       {showCelebration && (
-        <div
-          className="fixed inset-0 pointer-events-none z-50 overflow-hidden"
-          data-testid="celebration-confetti"
-        >
-          {Array.from({ length: 30 }, (_, i) => (
-            <Confetti key={i} delay={i * 0.1} />
-          ))}
+        <div className="fixed inset-0 pointer-events-none z-50 overflow-hidden" aria-hidden="true" data-testid="celebration-confetti">
+          {Array.from({ length: 30 }, (_, i) => <Confetti key={i} delay={i * 0.1} />)}
         </div>
       )}
-
-      <div className="space-y-6">
-        {/* Success Header */}
-        <Card className={`${showCelebration ? 'success-celebration' : ''}`}>
-          <CardHeader className="text-center">
-            <div className="flex justify-center mb-4">
-              {getStatusIcon()}
-            </div>
-            <CardTitle className="text-3xl font-bold mb-2">
-              ✨ Secret Santa Pairs Generated! ✨
-            </CardTitle>
-            <CardDescription className="text-lg">
-              Successfully created {results.pairs.length} magical assignments
-            </CardDescription>
-            
-            {/* Summary */}
-            <div className="mt-6 p-4 bg-accent/10 rounded-lg border border-accent/20">
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <Sparkles className="h-4 w-4 text-accent" />
-                <p className="text-sm font-medium">
-                  Generated at {new Date(results.timestamp).toLocaleString()}
-                </p>
-              </div>
-              {results.emailStatus !== 'DISABLED' && (
-                <div className="flex items-center justify-center gap-2">
-                  <span className="text-sm">Email Status:</span>
-                  <Badge variant={getStatusVariant(results.emailStatus)}>
-                    {results.emailStatus}
-                  </Badge>
-                </div>
-              )}
-            </div>
-          </CardHeader>
-        </Card>
-
-        {/* Pairs Display */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Gift className="h-5 w-5" />
-              Secret Santa Assignments
-            </CardTitle>
-            <CardDescription>
-              Here are your Secret Santa pair assignments
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {results.pairs.map((pair, index) => (
-                <div
-                  key={index}
-                  className="flex items-center justify-between p-4 rounded-lg border bg-card"
-                >
-                  <div className="flex items-center gap-4 flex-1">
-                    <div className="text-sm font-medium text-muted-foreground">
-                      #{index + 1}
-                    </div>
-                    <div className="flex items-center gap-3 flex-1">
-                      <span className="font-medium">{pair.from}</span>
-                      <ArrowRight className="h-4 w-4 text-muted-foreground" />
-                      <span className="font-medium">{pair.to}</span>
-                    </div>
-                    {results.emailResults[pair.from] && (
-                      <Badge variant={getStatusVariant(results.emailResults[pair.from])}>
-                        {results.emailResults[pair.from]}
-                      </Badge>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Email Results */}
-        {results.emailStatus !== 'DISABLED' && Object.keys(results.emailResults).length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Email Delivery Status</CardTitle>
-              <CardDescription>
-                Individual email delivery results
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-2">
-                {Object.entries(results.emailResults).map(([email, status]) => (
-                  <div key={email} className="flex items-center justify-between p-2 rounded border">
-                    <span className="text-sm font-mono">{email}</span>
-                    <Badge variant={getStatusVariant(status)}>
-                      {status}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+      <div className={showCelebration ? 'success-celebration' : ''}>
+        <h2>
+          {hasPairs && (manual || results.emailStatus === 'SUCCESS') ? <CheckCircle aria-hidden="true" className="animate-pulse-success" /> : <AlertCircle aria-hidden="true" />}
+          {hasPairs ? `${results.pairs.length} pairs generated` : 'No pairs generated'}
+        </h2>
+        <p>Generated at {new Date(results.timestamp).toLocaleString()}</p>
+        {manual ? <p>No emails were sent. Share each match privately.</p> : (
+          <p><span>Email Status:</span> <strong data-status={results.emailStatus}>{results.emailStatus}</strong></p>
         )}
-
-        {/* Error Messages */}
-        {results.errors.length > 0 && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Issues Found</AlertTitle>
-            <AlertDescription>
-              <ul className="mt-2 space-y-1">
-                {results.errors.map((error, index) => (
-                  <li key={index} className="text-sm">
-                    • {error}
-                  </li>
+      </div>
+      {['FAILED', 'PARTIAL'].includes(results.emailStatus) && hasPairs && (
+        <p>Some emails didn’t go through. Check delivery below and share missing matches privately.</p>
+      )}
+      {results.errors.length > 0 && (
+        <div className="problem" role="alert">
+          <h3>Issues Found</h3>
+          <ul>{results.errors.map((error, index) => <li key={index}>• {error}</li>)}</ul>
+        </div>
+      )}
+      {hasPairs && (
+        <>
+          <button type="button" className="draw" aria-expanded={visible} aria-controls="matches" onClick={() => setVisible(!visible)}>
+            {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            {visible ? 'Hide pairs' : 'Reveal all pairs'}
+          </button>
+          <div id="matches" hidden={!visible}>
+            <h3>Secret Santa Assignments</h3>
+            <ol>
+              {results.pairs.map(({ from, to }, index) => (
+                <li key={index}>
+                  <span>#{index + 1}</span>
+                  <span>{from}</span>
+                  <ArrowRight size={17} aria-label="gives to" role="img" />
+                  <span>{to}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+          {!manual && Object.keys(results.emailResults).length > 0 && (
+            <div>
+              <h3>Email Delivery Status</h3>
+              <ul>
+                {Object.entries(results.emailResults).map(([email, status]) => (
+                  <li key={email}><span>{email}</span><strong data-status={status}>{status}</strong></li>
                 ))}
               </ul>
-            </AlertDescription>
-          </Alert>
-        )}
-
-        {/* Action Buttons */}
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <Button
-                onClick={onReset}
-                variant="outline"
-                size="lg"
-              >
-                <RotateCcw className="mr-2 h-4 w-4" />
-                Generate New Pairs
-              </Button>
-              
-              <Button
-                onClick={handleCopyPairs}
-                variant="outline"
-                size="lg"
-              >
-                <Copy className="mr-2 h-4 w-4" />
-                Copy Pairs
-              </Button>
-              
-              <Button
-                onClick={handleDownloadJSON}
-                variant="outline"
-                size="lg"
-              >
-                <Download className="mr-2 h-4 w-4" />
-                Download Results
-              </Button>
             </div>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+          )}
+          <div className="export">
+            <button type="button" onClick={handleCopyPairs}><Copy size={17} aria-hidden="true" /> Copy Pairs</button>
+            <button type="button" onClick={handleDownloadJSON}><Download size={17} aria-hidden="true" /> Download Results</button>
+          </div>
+        </>
+      )}
+      {confirmReset ? (
+        <div>
+          <p role="alert">Starting over clears this draw. Save a copy first if you need it.</p>
+          <div className="export">
+            <button type="button" onClick={() => setConfirmReset(false)}>Keep results</button>
+            <button type="button" onClick={onReset}>Clear and start over</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => hasPairs ? setConfirmReset(true) : onReset()}>
+          <RotateCcw size={17} aria-hidden="true" /> Generate New Pairs
+        </button>
+      )}
+    </section>
   )
 }

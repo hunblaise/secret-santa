@@ -1,171 +1,84 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { SecretSantaForm } from '../../../components/secret-santa/participant-form'
+import { SecretSantaForm } from '@/components/secret-santa/participant-form'
+import { secretSantaApi } from '@/lib/api'
 
-// Mock the API service
-vi.mock('../../../lib/api', () => ({
-  secretSantaApi: {
-    generatePairs: vi.fn()
+vi.mock('@/lib/api', () => ({ secretSantaApi: { generatePairs: vi.fn() } }))
+
+function setup(isLoading = false) {
+  const onResults = vi.fn()
+  const setIsLoading = vi.fn()
+  render(<SecretSantaForm onResults={onResults} isLoading={isLoading} setIsLoading={setIsLoading} />)
+  return {
+    onResults, setIsLoading, user: userEvent.setup(),
+    input: screen.getByRole('textbox', { name: 'Participants' }),
+    submit: screen.getByRole('button', { name: isLoading ? 'Generating…' : 'Generate Secret Santa Pairs' }),
   }
-}))
-
-// Mock the toast hook
-vi.mock('../../../hooks/use-toast', () => ({
-  useToast: () => ({
-    toast: vi.fn()
-  })
-}))
+}
 
 describe('SecretSantaForm', () => {
-  const mockOnResults = vi.fn()
-  const mockSetIsLoading = vi.fn()
+  beforeEach(() => vi.clearAllMocks())
 
-  beforeEach(() => {
-    vi.clearAllMocks()
+  it('explains the minimum before entry and returns focus to an incomplete list', async () => {
+    const { user, input, submit } = setup()
+    expect(input).toHaveAccessibleDescription(/At least 3/)
+    expect(input).toHaveAttribute('aria-invalid', 'false')
+    await user.click(submit)
+    expect(input).toHaveFocus()
+    expect(input).toHaveAccessibleDescription(/Add 3 more/)
+    expect(secretSantaApi.generatePairs).not.toHaveBeenCalled()
   })
 
-  const renderForm = (isLoading = false) => {
-    return render(
-      <SecretSantaForm
-        onResults={mockOnResults}
-        isLoading={isLoading}
-        setIsLoading={mockSetIsLoading}
-      />
-    )
-  }
-
-  it('should render form elements correctly', () => {
-    renderForm()
-
-    expect(screen.getByText('Participants')).toBeInTheDocument()
-    expect(screen.getByText('Email Addresses')).toBeInTheDocument()
-    expect(screen.getByPlaceholderText(/john@example.com/)).toBeInTheDocument()
-    expect(screen.getByText('Email Delivery')).toBeInTheDocument()
-    expect(screen.getByText('Generate Secret Santa Pairs')).toBeInTheDocument()
+  it.each([
+    ['one@test.com\ntwo@test.com', /Add 1 more participant/],
+    ['a@test.com\nb@test.com\nc@test.com\ninvalid', /format on line 4/],
+    ['a@test.com\nb@test.com\nc@test.com\nA@test.com', /repeated addresses on line 4/],
+  ])('blocks an incomplete or ambiguous draw for %s', async (value, message) => {
+    const { user, input, submit } = setup()
+    await user.click(input)
+    await user.paste(value)
+    await user.click(submit)
+    expect(input).toHaveFocus()
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input).toHaveAccessibleDescription(message)
+    expect(secretSantaApi.generatePairs).not.toHaveBeenCalled()
   })
 
-  it('should show participant count badge', async () => {
-    const user = userEvent.setup()
-    renderForm()
-
-    const textarea = screen.getByPlaceholderText(/john@example.com/)
-    
-    await user.type(textarea, 'john@example.com\njane@example.com')
-    
-    await waitFor(() => {
-      expect(screen.getByText('2 participants')).toBeInTheDocument()
-    })
+  it('lets the organizer disable email by clicking the label and submit a manual draw', async () => {
+    const { user, input, submit, onResults, setIsLoading } = setup()
+    const response = { pairs: [{ from: 'a@test.com', to: 'b@test.com' }], errors: [], emailResults: {}, emailStatus: 'DISABLED' as const, timestamp: '' }
+    vi.mocked(secretSantaApi.generatePairs).mockResolvedValueOnce(response)
+    const toggle = screen.getByRole('switch', { name: 'Email Delivery' })
+    expect(toggle).toBeChecked()
+    await user.click(screen.getByText('Email Delivery'))
+    expect(toggle).not.toBeChecked()
+    expect(toggle).toHaveAccessibleDescription(/No emails/)
+    await user.click(input)
+    await user.paste('a@test.com\nb@test.com\nc@test.com')
+    expect(screen.getByText('3 participants')).toBeVisible()
+    await user.click(submit)
+    expect(secretSantaApi.generatePairs).toHaveBeenCalledWith(expect.objectContaining({ emailSendingEnabled: false }))
+    expect(onResults).toHaveBeenCalledWith(response)
+    expect(setIsLoading.mock.calls).toEqual([[true], [false]])
   })
 
-  it('should disable generate button with less than 3 participants', async () => {
-    const user = userEvent.setup()
-    renderForm()
-
-    const textarea = screen.getByPlaceholderText(/john@example.com/)
-    const generateButton = screen.getByRole('button', { name: /Generate Secret Santa Pairs/ })
-    
-    // Initially disabled (0 participants)
-    expect(generateButton).toBeDisabled()
-    
-    // Still disabled with 2 participants
-    await user.type(textarea, 'john@example.com\njane@example.com')
-    await waitFor(() => {
-      expect(generateButton).toBeDisabled()
-    })
+  it('keeps the list and shows an inline error when the network fails', async () => {
+    const { user, input, submit, onResults } = setup()
+    vi.mocked(secretSantaApi.generatePairs).mockRejectedValueOnce(new Error('Network Error'))
+    const text = 'a@test.com\nb@test.com\nc@test.com'
+    await user.click(input)
+    await user.paste(text)
+    await user.click(submit)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Check your connection/)
+    expect(input).toHaveValue(text)
+    expect(onResults).not.toHaveBeenCalled()
   })
 
-  it('should enable generate button with 3 or more valid participants', async () => {
-    const user = userEvent.setup()
-    renderForm()
-
-    const textarea = screen.getByPlaceholderText(/john@example.com/)
-    const generateButton = screen.getByRole('button', { name: /Generate Secret Santa Pairs/ })
-    
-    await user.type(textarea, 'john@example.com\njane@example.com\nbob@example.com')
-    
-    await waitFor(() => {
-      expect(generateButton).not.toBeDisabled()
-    })
-  })
-
-  it('should ignore invalid emails in participant count', async () => {
-    const user = userEvent.setup()
-    renderForm()
-
-    const textarea = screen.getByPlaceholderText(/john@example.com/)
-    const generateButton = screen.getByRole('button', { name: /Generate Secret Santa Pairs/ })
-    
-    // Add 2 valid emails and 2 invalid ones
-    await user.type(textarea, 'john@example.com\ninvalid-email\njane@example.com\nanother-invalid')
-    
-    await waitFor(() => {
-      expect(screen.getByText('2 participants')).toBeInTheDocument()
-      expect(generateButton).toBeDisabled() // Should still be disabled (only 2 valid)
-    })
-  })
-
-  it('should show loading state when generating', () => {
-    renderForm(true) // isLoading = true
-
-    const generateButton = screen.getByRole('button', { name: /Generating/ })
-    expect(generateButton).toBeDisabled()
-    expect(screen.getByText('Generating...')).toBeInTheDocument()
-  })
-
-  it('should toggle email delivery switch', async () => {
-    const user = userEvent.setup()
-    renderForm()
-
-    const emailSwitch = screen.getByRole('switch')
-    
-    // Should be enabled by default
-    expect(emailSwitch).toBeChecked()
-    
-    // Click to disable
-    await user.click(emailSwitch)
-    expect(emailSwitch).not.toBeChecked()
-  })
-
-  it('should show advanced options when collapsed trigger is clicked', async () => {
-    const user = userEvent.setup()
-    renderForm()
-
-    const advancedOptionsButton = screen.getByText('Advanced Options')
-
-    // Helper copy should be visible while collapsed
-    expect(screen.getByText(/Click to customize exclusions, pairings & names/i)).toBeInTheDocument()
-
-    // Click to expand
-    await user.click(advancedOptionsButton)
-
-    await waitFor(() => {
-      expect(screen.getByText(/Enter participant emails first to configure advanced options/i)).toBeInTheDocument()
-    })
-  })
-
-  it('should disable button when no emails are entered', async () => {
-    renderForm()
-
-    const generateButton = screen.getByRole('button', { name: /Generate Secret Santa Pairs/ })
-    
-    // Button should be disabled with no emails
-    expect(generateButton).toBeDisabled()
-  })
-
-  it('should keep button disabled with insufficient participants', async () => {
-    const user = userEvent.setup()
-    renderForm()
-
-    const textarea = screen.getByPlaceholderText(/john@example.com/)
-    const generateButton = screen.getByRole('button', { name: /Generate Secret Santa Pairs/ })
-    
-    // Add only 2 valid emails
-    await user.type(textarea, 'john@example.com\njane@example.com')
-    
-    await waitFor(() => {
-      // Button should still be disabled with only 2 participants
-      expect(generateButton).toBeDisabled()
-    })
+  it('locks the form during generation', () => {
+    const { input, submit } = setup(true)
+    expect(submit).toBeDisabled()
+    expect(input).toBeDisabled()
+    expect(screen.getByRole('switch')).toBeDisabled()
   })
 })
