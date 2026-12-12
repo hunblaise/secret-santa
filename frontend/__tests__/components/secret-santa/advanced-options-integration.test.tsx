@@ -427,14 +427,9 @@ describe('AdvancedOptions Integration Tests', () => {
       const submitButton = screen.getByRole('button', { name: /generate secret santa pairs/i })
       await user.click(submitButton)
 
-      // Should handle API error
-      await waitFor(() => {
-        expect(mockToast).toHaveBeenCalledWith({
-          title: 'Error',
-          description: 'Network error',
-          variant: 'destructive'
-        })
-      })
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Check your connection/)
+      expect(fromSelect).toHaveTextContent('alice@test.com')
+      expect(toSelect).toHaveTextContent('bob@test.com')
     })
   })
 
